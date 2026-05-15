@@ -19,14 +19,16 @@ from evaluate import evaluate
 import subprocess
 import json
 
-from transformers import AdamW, get_linear_schedule_with_warmup
+from transformers import AdamW, get_linear_schedule_with_warmup, get_cosine_schedule_with_warmup
 
 def train_iteration(batch):
     for key in batch:
         batch[key] = batch[key].to(device)
-    
+    if "labels" in batch:
+        batch["labels"] = batch["labels"].long()
+
     optimizer.zero_grad()
-    with torch.amp.autocast(device_type="cuda", dtype=torch.float16):   
+    with torch.amp.autocast(device_type="cuda", dtype=torch.float16):
         model_out = model( **batch )
         loss = model_out.loss.mean()
     scaler.scale(loss).backward()
@@ -190,8 +192,13 @@ if __name__ == "__main__":
                 
     if args.lr_schedule == "linear":
         scheduler = get_linear_schedule_with_warmup(
-            optimizer, num_warmup_steps= args.warmup_steps, 
-            num_training_steps = args.max_num_iterations
+            optimizer, num_warmup_steps=args.warmup_steps,
+            num_training_steps=args.max_num_iterations
+        )
+    elif args.lr_schedule == "cosine":
+        scheduler = get_cosine_schedule_with_warmup(
+            optimizer, num_warmup_steps=args.warmup_steps,
+            num_training_steps=args.max_num_iterations
         )
     else:
         scheduler = None
